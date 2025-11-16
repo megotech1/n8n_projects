@@ -1,0 +1,264 @@
+{
+  "name": "Abandoned Cart Recovery System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cart-abandoned",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-cart-abandoned",
+      "name": "Webhook - Cart Abandoned",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "cart-abandoned-webhook"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "customerId",
+              "value": "={{$json[\"customer\"][\"id\"]}}"
+            },
+            {
+              "name": "customerEmail",
+              "value": "={{$json[\"customer\"][\"email\"]}}"
+            },
+            {
+              "name": "customerName",
+              "value": "={{$json[\"customer\"][\"firstName\"]}} {{$json[\"customer\"][\"lastName\"]}}"
+            },
+            {
+              "name": "cartId",
+              "value": "={{$json[\"cart\"][\"id\"]}}"
+            },
+            {
+              "name": "cartUrl",
+              "value": "={{$json[\"cart\"][\"recoveryUrl\"]}}"
+            },
+            {
+              "name": "cartTotal",
+              "value": "={{$json[\"cart\"][\"totalPrice\"]}}"
+            },
+            {
+              "name": "currency",
+              "value": "={{$json[\"cart\"][\"currency\"]}}"
+            },
+            {
+              "name": "itemCount",
+              "value": "={{$json[\"cart\"][\"items\"].length}}"
+            },
+            {
+              "name": "abandonedAt",
+              "value": "={{new Date().toISOString()}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "extract-cart-data",
+      "name": "Extract Cart Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json[\"cartTotal\"]}}",
+              "operation": "larger",
+              "value2": 20
+            }
+          ]
+        }
+      },
+      "id": "check-cart-value",
+      "name": "Check Cart Value (>$20)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "hours"
+      },
+      "id": "wait-1-hour",
+      "name": "Wait 1 Hour",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.STORE_EMAIL}}",
+        "toEmail": "={{$json[\"customerEmail\"]}}",
+        "subject": "You left something behind! 🛒",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .cart-items { background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; }\n    .cart-item { display: flex; justify-content: space-between; padding: 15px 0; border-bottom: 1px solid #e0e0e0; }\n    .cart-item:last-child { border-bottom: none; }\n    .total { font-size: 20px; font-weight: bold; color: #667eea; text-align: right; margin-top: 15px; }\n    .cta-button { display: inline-block; padding: 15px 40px; background: #667eea; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: bold; text-align: center; }\n    .footer { background: #f8f9fa; padding: 20px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🛒 Don't Forget Your Items!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Hi {{$json[\"customerName\"].split(' ')[0]}},</p>\n      \n      <p>We noticed you left {{$json[\"itemCount\"]}} item(s) in your cart. They're still waiting for you!</p>\n      \n      <div class=\"cart-items\">\n        <h3>Your Cart:</h3>\n        <p><em>Items you selected are reserved for you</em></p>\n        <div class=\"total\">Total: {{$json[\"currency\"]}} {{$json[\"cartTotal\"]}}</div>\n      </div>\n      \n      <p>Complete your purchase now before these items sell out!</p>\n      \n      <center>\n        <a href=\"{{$json[\"cartUrl\"]}}\" class=\"cta-button\">Complete Your Purchase</a>\n      </center>\n      \n      <p>Need help? Our customer service team is here for you!</p>\n      \n      <p>Happy Shopping,<br>The {{$env.STORE_NAME}} Team</p>\n    </div>\n    <div class=\"footer\">\n      <p>{{$env.STORE_NAME}} | {{$env.STORE_URL}}</p>\n      <p>Questions? Contact us at {{$env.SUPPORT_EMAIL}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-email-1",
+      "name": "Send Email 1 - Reminder",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1050, 300],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 23,
+        "unit": "hours"
+      },
+      "id": "wait-24-hours",
+      "name": "Wait 23 Hours (24h total)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate unique discount code\nconst customerId = $input.item.json.customerId;\nconst timestamp = Date.now();\nconst discountCode = `SAVE10-${customerId.slice(-4)}-${timestamp.toString().slice(-6)}`;\n\nreturn {\n  ...$input.item.json,\n  discountCode: discountCode,\n  discountPercentage: 10\n};"
+      },
+      "id": "generate-discount-10",
+      "name": "Generate 10% Discount Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1450, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.STORE_EMAIL}}",
+        "toEmail": "={{$json[\"customerEmail\"]}}",
+        "subject": "Special 10% OFF Just For You! 🎁",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .discount-box { background: linear-gradient(135deg, #ffd89b 0%, #19547b 100%); color: white; padding: 30px; text-align: center; border-radius: 10px; margin: 30px 0; }\n    .discount-code { font-size: 28px; font-weight: bold; letter-spacing: 2px; background: white; color: #19547b; padding: 15px 30px; border-radius: 5px; display: inline-block; margin: 15px 0; }\n    .cta-button { display: inline-block; padding: 15px 40px; background: #f5576c; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: bold; }\n    .footer { background: #f8f9fa; padding: 20px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🎁 We Have a Gift For You!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Hi {{$json[\"customerName\"].split(' ')[0]}},</p>\n      \n      <p>Your cart is still waiting, and we want to make it easier for you to complete your purchase!</p>\n      \n      <div class=\"discount-box\">\n        <h2>EXCLUSIVE OFFER</h2>\n        <p>Get <strong>10% OFF</strong> your order!</p>\n        <div class=\"discount-code\">{{$json[\"discountCode\"]}}</div>\n        <p style=\"font-size: 14px;\">Valid for 48 hours</p>\n      </div>\n      \n      <p>Your items are still available, but they won't last forever!</p>\n      \n      <center>\n        <a href=\"{{$json[\"cartUrl\"]}}?discount={{$json[\"discountCode\"]}}\" class=\"cta-button\">Claim Your Discount Now</a>\n      </center>\n      \n      <p>This exclusive offer expires in 48 hours. Don't miss out!</p>\n      \n      <p>Best regards,<br>The {{$env.STORE_NAME}} Team</p>\n    </div>\n    <div class=\"footer\">\n      <p>{{$env.STORE_NAME}} | {{$env.STORE_URL}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-email-2",
+      "name": "Send Email 2 - 10% Discount",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1650, 300],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Cart Abandoned": {
+      "main": [
+        [
+          {
+            "node": "Extract Cart Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Cart Data": {
+      "main": [
+        [
+          {
+            "node": "Check Cart Value (>$20)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Cart Value (>$20)": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Hour": {
+      "main": [
+        [
+          {
+            "node": "Send Email 1 - Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email 1 - Reminder": {
+      "main": [
+        [
+          {
+            "node": "Wait 23 Hours (24h total)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 23 Hours (24h total)": {
+      "main": [
+        [
+          {
+            "node": "Generate 10% Discount Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate 10% Discount Code": {
+      "main": [
+        [
+          {
+            "node": "Send Email 2 - 10% Discount",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "abandoned-cart-recovery",
+  "meta": {
+    "instanceId": "ecommerce-automation"
+  },
+  "tags": [
+    {
+      "name": "ecommerce",
+      "id": "1"
+    },
+    {
+      "name": "cart-recovery",
+      "id": "2"
+    },
+    {
+      "name": "sales",
+      "id": "3"
+    }
+  ]
+}
+

@@ -1,0 +1,266 @@
+{
+  "name": "Property Inquiry Management System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "property-inquiry",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-inquiry",
+      "name": "Webhook - Property Inquiry",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 400],
+      "webhookId": "property-inquiry-webhook"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "inquiryId",
+              "value": "={{$json[\"id\"] || 'INQ-' + Date.now()}}"
+            },
+            {
+              "name": "clientName",
+              "value": "={{$json[\"firstName\"]}} {{$json[\"lastName\"]}}"
+            },
+            {
+              "name": "clientEmail",
+              "value": "={{$json[\"email\"]}}"
+            },
+            {
+              "name": "clientPhone",
+              "value": "={{$json[\"phone\"] || ''}}"
+            },
+            {
+              "name": "propertyId",
+              "value": "={{$json[\"propertyId\"]}}"
+            },
+            {
+              "name": "propertyAddress",
+              "value": "={{$json[\"propertyAddress\"]}}"
+            },
+            {
+              "name": "inquiryType",
+              "value": "={{$json[\"inquiryType\"] || 'general'}}"
+            },
+            {
+              "name": "message",
+              "value": "={{$json[\"message\"] || ''}}"
+            },
+            {
+              "name": "source",
+              "value": "={{$json[\"source\"] || 'website'}}"
+            },
+            {
+              "name": "inquiryDate",
+              "value": "={{new Date().toISOString()}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "normalize-inquiry-data",
+      "name": "Normalize Inquiry Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lead Scoring for Real Estate Inquiries\nconst inquiry = $input.item.json;\nlet score = 0;\n\n// Inquiry type scoring\nconst typeScores = {\n  'schedule_viewing': 40,\n  'request_info': 25,\n  'make_offer': 60,\n  'financing_question': 35,\n  'general': 10\n};\nscore += typeScores[inquiry.inquiryType] || 10;\n\n// Contact information completeness\nif (inquiry.clientPhone && inquiry.clientPhone.length > 0) {\n  score += 20;\n}\n\n// Message length (indicates serious interest)\nif (inquiry.message && inquiry.message.length > 100) {\n  score += 15;\n}\n\n// Source scoring\nconst sourceScores = {\n  'referral': 30,\n  'returning_client': 40,\n  'website': 15,\n  'social_media': 10,\n  'zillow': 20,\n  'realtor': 20\n};\nscore += sourceScores[inquiry.source] || 5;\n\n// Determine lead quality\nlet quality = 'cold';\nlet priority = 'low';\n\nif (score >= 60) {\n  quality = 'hot';\n  priority = 'high';\n} else if (score >= 30) {\n  quality = 'warm';\n  priority = 'medium';\n}\n\nreturn {\n  ...inquiry,\n  leadScore: score,\n  leadQuality: quality,\n  priority: priority\n};"
+      },
+      "id": "calculate-lead-score",
+      "name": "Calculate Lead Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 400]
+    },
+    {
+      "parameters": {
+        "url": "={{$env.PROPERTY_API_URL}}/properties/{{$json[\"propertyId\"]}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "get-property-details",
+      "name": "Get Property Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [850, 400]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.AGENCY_EMAIL}}",
+        "toEmail": "={{$json[\"clientEmail\"]}}",
+        "subject": "Thank You for Your Interest in {{$json[\"propertyAddress\"]}}",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #2c3e50 0%, #3498db 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .property-card { background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 10px; overflow: hidden; margin: 25px 0; }\n    .property-image { width: 100%; height: 250px; object-fit: cover; }\n    .property-details { padding: 20px; }\n    .property-feature { display: inline-block; margin: 10px 15px 10px 0; color: #3498db; font-weight: 600; }\n    .cta-button { display: inline-block; padding: 15px 40px; background: #3498db; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: bold; }\n    .agent-info { background: #e8f4f8; padding: 20px; border-radius: 8px; margin: 25px 0; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🏡 Thank You for Your Interest!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"clientName\"].split(' ')[0]}},</p>\n      \n      <p>Thank you for your inquiry about the property at <strong>{{$json[\"propertyAddress\"]}}</strong>. We're excited to help you find your perfect home!</p>\n      \n      <div class=\"property-card\">\n        <div class=\"property-details\">\n          <h2 style=\"margin-top: 0; color: #2c3e50;\">{{$json[\"propertyAddress\"]}}</h2>\n          <div>\n            <span class=\"property-feature\">🛏️ {{$node[\"Get Property Details\"].json[\"bedrooms\"]}} Beds</span>\n            <span class=\"property-feature\">🛁 {{$node[\"Get Property Details\"].json[\"bathrooms\"]}} Baths</span>\n            <span class=\"property-feature\">📐 {{$node[\"Get Property Details\"].json[\"sqft\"]}} sqft</span>\n          </div>\n          <h3 style=\"color: #3498db; margin: 20px 0;\">${{$node[\"Get Property Details\"].json[\"price\"]}}</h3>\n          <p>{{$node[\"Get Property Details\"].json[\"description\"]}}</p>\n        </div>\n      </div>\n      \n      <div class=\"agent-info\">\n        <h3>👤 Your Dedicated Agent</h3>\n        <p><strong>{{$env.AGENT_NAME}}</strong></p>\n        <p>📧 {{$env.AGENT_EMAIL}}</p>\n        <p>📱 {{$env.AGENT_PHONE}}</p>\n        <p><em>I'll be reaching out to you within the next few hours to discuss this property and answer any questions you may have.</em></p>\n      </div>\n      \n      <center>\n        <a href=\"{{$env.AGENCY_WEBSITE}}/properties/{{$json[\"propertyId\"]}}\" class=\"cta-button\">View Full Property Details</a>\n        <br>\n        <a href=\"{{$env.AGENCY_WEBSITE}}/schedule-viewing?property={{$json[\"propertyId\"]}}\" class=\"cta-button\" style=\"background: #27ae60;\">Schedule a Viewing</a>\n      </center>\n      \n      <p>In the meantime, feel free to browse our other available properties or contact us directly if you have any questions.</p>\n      \n      <p>We look forward to helping you find your dream home!</p>\n      \n      <p>Best regards,<br>\n      <strong>{{$env.AGENCY_NAME}}</strong></p>\n    </div>\n    <div class=\"footer\">\n      <p><strong>{{$env.AGENCY_NAME}}</strong><br>\n      {{$env.OFFICE_ADDRESS}}<br>\n      License #{{$env.LICENSE_NUMBER}}</p>\n      <p>{{$env.AGENCY_WEBSITE}} | {{$env.AGENCY_EMAIL}} | {{$env.AGENCY_PHONE}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-auto-response",
+      "name": "Send Auto-Response Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1050, 300],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"leadQuality\"]}}",
+              "operation": "equals",
+              "value2": "hot"
+            }
+          ]
+        }
+      },
+      "id": "check-hot-lead",
+      "name": "Check if Hot Lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1050, 500]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "channel": "={{$env.SLACK_SALES_CHANNEL}}",
+        "text": "🔥 *HOT REAL ESTATE LEAD!*\n\n*Priority:* HIGH\n*Lead Score:* {{$json[\"leadScore\"]}} points\n\n*Client:* {{$json[\"clientName\"]}}\n*Email:* {{$json[\"clientEmail\"]}}\n*Phone:* {{$json[\"clientPhone\"]}}\n\n*Property:* {{$json[\"propertyAddress\"]}}\n*Inquiry Type:* {{$json[\"inquiryType\"]}}\n*Source:* {{$json[\"source\"]}}\n\n*Message:*\n{{$json[\"message\"]}}\n\n*Action Required:* Contact within 15 minutes!\n\n<{{$env.AGENCY_WEBSITE}}/admin/inquiries/{{$json[\"inquiryId\"]}}|View Full Details>",
+        "otherOptions": {}
+      },
+      "id": "alert-agent",
+      "name": "Alert Agent - Hot Lead",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1250, 600],
+      "credentials": {
+        "slackApi": {
+          "id": "1",
+          "name": "Slack Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "inquiries",
+        "columns": "inquiry_id, client_name, client_email, client_phone, property_id, property_address, inquiry_type, message, source, lead_score, lead_quality, priority, inquiry_date, status",
+        "values": "'{{$json[\"inquiryId\"]}}', '{{$json[\"clientName\"]}}', '{{$json[\"clientEmail\"]}}', '{{$json[\"clientPhone\"]}}', '{{$json[\"propertyId\"]}}', '{{$json[\"propertyAddress\"]}}', '{{$json[\"inquiryType\"]}}', '{{$json[\"message\"]}}', '{{$json[\"source\"]}}', {{$json[\"leadScore\"]}}, '{{$json[\"leadQuality\"]}}', '{{$json[\"priority\"]}}', NOW(), 'new'",
+        "options": {}
+      },
+      "id": "save-to-database",
+      "name": "Save to Database",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [1250, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Real Estate Database"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Property Inquiry": {
+      "main": [
+        [
+          {
+            "node": "Normalize Inquiry Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Inquiry Data": {
+      "main": [
+        [
+          {
+            "node": "Calculate Lead Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Lead Score": {
+      "main": [
+        [
+          {
+            "node": "Get Property Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Property Details": {
+      "main": [
+        [
+          {
+            "node": "Send Auto-Response Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check if Hot Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Hot Lead": {
+      "main": [
+        [
+          {
+            "node": "Alert Agent - Hot Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "property-inquiry-management",
+  "meta": {
+    "instanceId": "real-estate-automation"
+  },
+  "tags": [
+    {
+      "name": "real-estate",
+      "id": "1"
+    },
+    {
+      "name": "lead-management",
+      "id": "2"
+    },
+    {
+      "name": "property-inquiry",
+      "id": "3"
+    }
+  ]
+}
+

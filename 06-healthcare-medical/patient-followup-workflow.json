@@ -1,0 +1,222 @@
+{
+  "name": "Patient Follow-Up Care System",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule - Daily at 10 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [250, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT a.*, p.patient_name, p.patient_email, p.patient_phone FROM appointments a JOIN patients p ON a.patient_id = p.patient_id WHERE a.appointment_date = CURDATE() - INTERVAL 1 DAY AND a.status = 'completed' AND a.followup_sent = 0",
+        "options": {}
+      },
+      "id": "get-completed-visits",
+      "name": "Get Yesterday's Completed Visits",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.PRACTICE_EMAIL}}",
+        "toEmail": "={{$json[\"patient_email\"]}}",
+        "subject": "How Are You Feeling? - Follow-Up from {{$env.PRACTICE_NAME}}",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .care-card { background: #f0f7ff; border-left: 4px solid #667eea; padding: 25px; border-radius: 8px; margin: 25px 0; }\n    .button { display: inline-block; padding: 15px 30px; margin: 10px 5px; background: #667eea; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; }\n    .important-note { background: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 5px; margin: 20px 0; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>💙 We Care About Your Recovery</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"patient_name\"]}},</p>\n      \n      <p>Thank you for visiting <strong>{{$env.PRACTICE_NAME}}</strong> yesterday. We hope you're feeling well!</p>\n      \n      <div class=\"care-card\">\n        <h2 style=\"margin-top: 0; color: #667eea;\">Your Recent Visit</h2>\n        <p><strong>Date:</strong> {{$json[\"appointment_date\"]}}</p>\n        <p><strong>Provider:</strong> {{$json[\"provider_name\"]}}</p>\n        <p><strong>Visit Type:</strong> {{$json[\"appointment_type\"]}}</p>\n      </div>\n      \n      <h3>Post-Visit Care Instructions:</h3>\n      <ul>\n        <li>✓ Follow the treatment plan discussed during your visit</li>\n        <li>✓ Take medications as prescribed</li>\n        <li>✓ Monitor your symptoms</li>\n        <li>✓ Schedule any recommended follow-up appointments</li>\n      </ul>\n      \n      <div class=\"important-note\">\n        <strong>⚠️ When to Contact Us:</strong><br>\n        If you experience any concerning symptoms or have questions about your treatment, please don't hesitate to reach out.\n      </div>\n      \n      <center>\n        <a href=\"{{$env.PATIENT_PORTAL_URL}}/survey/{{$json[\"appointment_id\"]}}\" class=\"button\">Complete Health Survey</a>\n      </center>\n      \n      <p>Your feedback helps us provide better care. Please take a moment to complete a brief survey about your visit.</p>\n      \n      <h3>Need Assistance?</h3>\n      <p>📞 Call us: {{$env.PRACTICE_PHONE}}<br>\n      📧 Email: {{$env.PRACTICE_EMAIL}}<br>\n      🌐 Patient Portal: {{$env.PATIENT_PORTAL_URL}}</p>\n      \n      <p>Wishing you continued health and wellness!</p>\n      \n      <p>Best regards,<br>\n      <strong>{{$env.PRACTICE_NAME}} Care Team</strong></p>\n    </div>\n    <div class=\"footer\">\n      <p><strong>{{$env.PRACTICE_NAME}}</strong><br>\n      {{$env.PRACTICE_ADDRESS}}<br>\n      Phone: {{$env.PRACTICE_PHONE}}</p>\n      <p style=\"margin-top: 15px; font-size: 10px;\">This message contains confidential health information. If received in error, please delete immediately.</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-followup-email",
+      "name": "Send Follow-Up Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [650, 400],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "HIPAA Compliant Email"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE appointments SET followup_sent = 1, followup_date = NOW() WHERE appointment_id = {{$json[\"appointment_id\"]}}",
+        "options": {}
+      },
+      "id": "update-followup-status",
+      "name": "Update Follow-Up Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p.*, pr.prescription_name, pr.dosage, pr.refills_remaining FROM patients p JOIN prescriptions pr ON p.patient_id = pr.patient_id WHERE pr.next_refill_date <= CURDATE() + INTERVAL 7 DAY AND pr.refill_reminder_sent = 0 AND pr.status = 'active'",
+        "options": {}
+      },
+      "id": "get-medication-reminders",
+      "name": "Get Medication Refill Reminders",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 600],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.PRACTICE_EMAIL}}",
+        "toEmail": "={{$json[\"patient_email\"]}}",
+        "subject": "Medication Refill Reminder - {{$env.PRACTICE_NAME}}",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .medication-card { background: #fff0f5; border-left: 4px solid #f5576c; padding: 25px; border-radius: 8px; margin: 25px 0; }\n    .button { display: inline-block; padding: 15px 30px; margin: 10px 5px; background: #f5576c; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>💊 Medication Refill Reminder</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"patient_name\"]}},</p>\n      \n      <p>This is a reminder that your prescription will need to be refilled soon.</p>\n      \n      <div class=\"medication-card\">\n        <h2 style=\"margin-top: 0; color: #f5576c;\">Prescription Details</h2>\n        <p><strong>Medication:</strong> {{$json[\"prescription_name\"]}}</p>\n        <p><strong>Dosage:</strong> {{$json[\"dosage\"]}}</p>\n        <p><strong>Refills Remaining:</strong> {{$json[\"refills_remaining\"]}}</p>\n        <p><strong>Next Refill Date:</strong> {{$json[\"next_refill_date\"]}}</p>\n      </div>\n      \n      <center>\n        <a href=\"{{$env.PATIENT_PORTAL_URL}}/prescriptions/refill\" class=\"button\">Request Refill Online</a>\n      </center>\n      \n      <p>You can also call your pharmacy directly or contact our office at {{$env.PRACTICE_PHONE}}.</p>\n      \n      <p><strong>Important:</strong> Please request your refill at least 3 days before you run out to ensure continuity of your medication.</p>\n      \n      <p>Best regards,<br>\n      <strong>{{$env.PRACTICE_NAME}}</strong></p>\n    </div>\n    <div class=\"footer\">\n      <p>{{$env.PRACTICE_NAME}} | {{$env.PRACTICE_PHONE}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-medication-reminder",
+      "name": "Send Medication Reminder",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [650, 600],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "HIPAA Compliant Email"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE prescriptions SET refill_reminder_sent = 1, refill_reminder_date = NOW() WHERE prescription_id = {{$json[\"prescription_id\"]}}",
+        "options": {}
+      },
+      "id": "update-medication-status",
+      "name": "Update Medication Reminder Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 600],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule - Daily at 10 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Yesterday's Completed Visits",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Medication Refill Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Yesterday's Completed Visits": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-Up Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-Up Email": {
+      "main": [
+        [
+          {
+            "node": "Update Follow-Up Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Medication Refill Reminders": {
+      "main": [
+        [
+          {
+            "node": "Send Medication Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Medication Reminder": {
+      "main": [
+        [
+          {
+            "node": "Update Medication Reminder Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "patient-followup-care",
+  "meta": {
+    "instanceId": "healthcare-automation"
+  },
+  "tags": [
+    {
+      "name": "healthcare",
+      "id": "1"
+    },
+    {
+      "name": "patient-care",
+      "id": "2"
+    },
+    {
+      "name": "follow-up",
+      "id": "3"
+    }
+  ]
+}
+

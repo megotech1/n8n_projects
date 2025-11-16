@@ -1,0 +1,198 @@
+{
+  "name": "Travel Booking Confirmation System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "booking-confirmation",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-booking-trigger",
+      "name": "Webhook - New Booking",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "booking-confirmation-webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"bookingStatus\"]}}",
+              "operation": "equals",
+              "value2": "confirmed"
+            }
+          ]
+        }
+      },
+      "id": "validate-booking-status",
+      "name": "Validate Booking Status",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "customerName",
+              "value": "={{$json[\"customer\"][\"firstName\"]}} {{$json[\"customer\"][\"lastName\"]}}"
+            },
+            {
+              "name": "bookingReference",
+              "value": "={{$json[\"bookingId\"]}}"
+            },
+            {
+              "name": "destination",
+              "value": "={{$json[\"destination\"][\"name\"]}}"
+            },
+            {
+              "name": "departureDate",
+              "value": "={{$json[\"travel\"][\"departureDate\"]}}"
+            },
+            {
+              "name": "returnDate",
+              "value": "={{$json[\"travel\"][\"returnDate\"]}}"
+            },
+            {
+              "name": "totalAmount",
+              "value": "={{$json[\"payment\"][\"totalAmount\"]}}"
+            },
+            {
+              "name": "currency",
+              "value": "={{$json[\"payment\"][\"currency\"]}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "extract-booking-data",
+      "name": "Extract Booking Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [650, 200]
+    },
+    {
+      "parameters": {
+        "url": "={{$env.PDF_GENERATOR_API}}/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "template",
+              "value": "travel-itinerary"
+            },
+            {
+              "name": "data",
+              "value": "={{JSON.stringify($json)}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "generate-pdf-itinerary",
+      "name": "Generate PDF Itinerary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [850, 200]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.COMPANY_EMAIL}}",
+        "toEmail": "={{$json[\"customer\"][\"email\"]}}",
+        "subject": "Booking Confirmation - {{$json[\"bookingReference\"]}}",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; }\n    .container { max-width: 600px; margin: 0 auto; padding: 20px; }\n    .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }\n    .content { background: #ffffff; padding: 30px; border: 1px solid #e0e0e0; }\n    .booking-details { background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; }\n    .detail-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #e0e0e0; }\n    .label { font-weight: 600; color: #667eea; }\n    .footer { background: #f8f9fa; padding: 20px; text-align: center; border-radius: 0 0 10px 10px; font-size: 12px; color: #666; }\n    .button { display: inline-block; padding: 12px 30px; background: #667eea; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🎉 Booking Confirmed!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"customerName\"]}},</p>\n      <p>Thank you for choosing {{$env.COMPANY_NAME}}! We're excited to confirm your booking.</p>\n      \n      <div class=\"booking-details\">\n        <h2>Booking Details</h2>\n        <div class=\"detail-row\">\n          <span class=\"label\">Booking Reference:</span>\n          <span>{{$json[\"bookingReference\"]}}</span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Destination:</span>\n          <span>{{$json[\"destination\"]}}</span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Departure Date:</span>\n          <span>{{$json[\"departureDate\"]}}</span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Return Date:</span>\n          <span>{{$json[\"returnDate\"]}}</span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Total Amount:</span>\n          <span><strong>{{$json[\"currency\"]}} {{$json[\"totalAmount\"]}}</strong></span>\n        </div>\n      </div>\n      \n      <p>Your detailed itinerary is attached to this email. Please review it carefully and contact us if you have any questions.</p>\n      \n      <center>\n        <a href=\"{{$env.WEBSITE_URL}}/bookings/{{$json[\"bookingReference\"]}}\" class=\"button\">View Booking Online</a>\n      </center>\n      \n      <p>We look forward to making your travel experience unforgettable!</p>\n      \n      <p>Best regards,<br>The {{$env.COMPANY_NAME}} Team</p>\n    </div>\n    <div class=\"footer\">\n      <p>{{$env.COMPANY_NAME}} | {{$env.SUPPORT_EMAIL}} | {{$env.SUPPORT_PHONE}}</p>\n      <p>{{$env.WEBSITE_URL}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {
+          "attachments": "data.pdf={{$node[\"Generate PDF Itinerary\"].json[\"pdfUrl\"]}}"
+        }
+      },
+      "id": "send-confirmation-email",
+      "name": "Send Confirmation Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1050, 200],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - New Booking": {
+      "main": [
+        [
+          {
+            "node": "Validate Booking Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Booking Status": {
+      "main": [
+        [
+          {
+            "node": "Extract Booking Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Booking Data": {
+      "main": [
+        [
+          {
+            "node": "Generate PDF Itinerary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate PDF Itinerary": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "travel-booking-confirmation",
+  "meta": {
+    "instanceId": "travel-company-automation"
+  },
+  "tags": [
+    {
+      "name": "travel",
+      "id": "1"
+    },
+    {
+      "name": "booking",
+      "id": "2"
+    },
+    {
+      "name": "customer-service",
+      "id": "3"
+    }
+  ]
+}
+

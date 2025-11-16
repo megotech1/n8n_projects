@@ -1,0 +1,305 @@
+{
+  "name": "Healthcare Appointment Reminder System",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule - Daily at 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [250, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM appointments WHERE appointment_date = CURDATE() + INTERVAL 7 DAY AND reminder_7day_sent = 0 AND status = 'scheduled'",
+        "options": {}
+      },
+      "id": "get-7day-appointments",
+      "name": "Get Appointments (7 Days Out)",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 200],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM appointments WHERE appointment_date = CURDATE() + INTERVAL 1 DAY AND reminder_24h_sent = 0 AND status = 'scheduled'",
+        "options": {}
+      },
+      "id": "get-24h-appointments",
+      "name": "Get Appointments (24 Hours)",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM appointments WHERE appointment_date = CURDATE() AND TIME(appointment_time) > TIME(NOW() + INTERVAL 2 HOUR) AND reminder_2h_sent = 0 AND status = 'scheduled'",
+        "options": {}
+      },
+      "id": "get-2h-appointments",
+      "name": "Get Appointments (2 Hours)",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 600],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.PRACTICE_EMAIL}}",
+        "toEmail": "={{$json[\"patient_email\"]}}",
+        "subject": "Upcoming Appointment Reminder - {{$env.PRACTICE_NAME}}",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .appointment-card { background: #f0f7ff; border-left: 4px solid #667eea; padding: 25px; border-radius: 8px; margin: 25px 0; }\n    .detail-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #d0e4ff; }\n    .detail-row:last-child { border-bottom: none; }\n    .label { font-weight: 600; color: #667eea; }\n    .button { display: inline-block; padding: 15px 30px; margin: 10px 5px; background: #667eea; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; }\n    .button-secondary { background: #6c757d; }\n    .important-note { background: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 5px; margin: 20px 0; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>📅 Appointment Reminder</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"patient_name\"]}},</p>\n      \n      <p>This is a friendly reminder about your upcoming appointment with <strong>{{$env.PRACTICE_NAME}}</strong>.</p>\n      \n      <div class=\"appointment-card\">\n        <h2 style=\"margin-top: 0; color: #667eea;\">Appointment Details</h2>\n        <div class=\"detail-row\">\n          <span class=\"label\">Date:</span>\n          <span><strong>{{$json[\"appointment_date\"]}}</strong></span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Time:</span>\n          <span><strong>{{$json[\"appointment_time\"]}}</strong></span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Provider:</span>\n          <span>{{$json[\"provider_name\"]}}</span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Location:</span>\n          <span>{{$env.PRACTICE_ADDRESS}}</span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Appointment Type:</span>\n          <span>{{$json[\"appointment_type\"]}}</span>\n        </div>\n      </div>\n      \n      <div class=\"important-note\">\n        <strong>⏰ Please arrive 15 minutes early</strong> to complete any necessary paperwork.\n      </div>\n      \n      <h3>Before Your Appointment:</h3>\n      <ul>\n        <li>✓ Bring your insurance card and photo ID</li>\n        <li>✓ Bring a list of current medications</li>\n        <li>✓ Complete any required forms in the patient portal</li>\n        <li>✓ Prepare questions for your provider</li>\n      </ul>\n      \n      <center>\n        <a href=\"{{$env.PATIENT_PORTAL_URL}}/appointments/{{$json[\"appointment_id\"]}}/confirm\" class=\"button\">Confirm Appointment</a>\n        <a href=\"{{$env.PATIENT_PORTAL_URL}}/appointments/{{$json[\"appointment_id\"]}}/reschedule\" class=\"button button-secondary\">Reschedule</a>\n      </center>\n      \n      <p><strong>Need to cancel?</strong> Please call us at {{$env.PRACTICE_PHONE}} at least 24 hours in advance.</p>\n      \n      <p>We look forward to seeing you!</p>\n      \n      <p>Best regards,<br>\n      <strong>{{$env.PRACTICE_NAME}}</strong></p>\n    </div>\n    <div class=\"footer\">\n      <p><strong>{{$env.PRACTICE_NAME}}</strong><br>\n      {{$env.PRACTICE_ADDRESS}}<br>\n      Phone: {{$env.PRACTICE_PHONE}}<br>\n      Patient Portal: {{$env.PATIENT_PORTAL_URL}}</p>\n      <p style=\"margin-top: 15px; font-size: 10px;\">This message contains confidential information intended only for the addressee. If you received this in error, please delete it immediately.</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-7day-reminder",
+      "name": "Send 7-Day Reminder Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [650, 200],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "HIPAA Compliant Email"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.PRACTICE_EMAIL}}",
+        "toEmail": "={{$json[\"patient_email\"]}}",
+        "subject": "Tomorrow's Appointment - {{$env.PRACTICE_NAME}}",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .appointment-card { background: #e8f5e9; border-left: 4px solid #4caf50; padding: 25px; border-radius: 8px; margin: 25px 0; }\n    .button { display: inline-block; padding: 15px 30px; margin: 10px 5px; background: #4caf50; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>⏰ Your Appointment is Tomorrow!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"patient_name\"]}},</p>\n      \n      <p>Just a reminder that your appointment is scheduled for <strong>tomorrow</strong>.</p>\n      \n      <div class=\"appointment-card\">\n        <h2 style=\"margin-top: 0; color: #4caf50;\">Tomorrow's Appointment</h2>\n        <p><strong>Date:</strong> {{$json[\"appointment_date\"]}}</p>\n        <p><strong>Time:</strong> {{$json[\"appointment_time\"]}}</p>\n        <p><strong>Provider:</strong> {{$json[\"provider_name\"]}}</p>\n        <p><strong>Location:</strong> {{$env.PRACTICE_ADDRESS}}</p>\n      </div>\n      \n      <center>\n        <a href=\"{{$env.PATIENT_PORTAL_URL}}/appointments/{{$json[\"appointment_id\"]}}/confirm\" class=\"button\">Confirm I'll Be There</a>\n      </center>\n      \n      <p>See you tomorrow!</p>\n      \n      <p>Best regards,<br>\n      <strong>{{$env.PRACTICE_NAME}}</strong></p>\n    </div>\n    <div class=\"footer\">\n      <p>{{$env.PRACTICE_NAME}} | {{$env.PRACTICE_PHONE}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-24h-reminder",
+      "name": "Send 24-Hour Reminder Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [650, 400],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "HIPAA Compliant Email"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "accountSid": "={{$env.TWILIO_ACCOUNT_SID}}",
+        "fromPhoneNumber": "={{$env.PRACTICE_PHONE}}",
+        "toPhoneNumber": "={{$json[\"patient_phone\"]}}",
+        "message": "Reminder: You have an appointment with {{$env.PRACTICE_NAME}} TODAY at {{$json[\"appointment_time\"]}}. Location: {{$env.PRACTICE_ADDRESS}}. Please arrive 15 min early. Call {{$env.PRACTICE_PHONE}} if you need to reschedule.",
+        "options": {}
+      },
+      "id": "send-2h-sms",
+      "name": "Send 2-Hour SMS Reminder",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [650, 600],
+      "credentials": {
+        "twilioApi": {
+          "id": "1",
+          "name": "Twilio Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE appointments SET reminder_7day_sent = 1, reminder_7day_date = NOW() WHERE appointment_id = {{$json[\"appointment_id\"]}}",
+        "options": {}
+      },
+      "id": "update-7day-status",
+      "name": "Update 7-Day Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 200],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE appointments SET reminder_24h_sent = 1, reminder_24h_date = NOW() WHERE appointment_id = {{$json[\"appointment_id\"]}}",
+        "options": {}
+      },
+      "id": "update-24h-status",
+      "name": "Update 24-Hour Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE appointments SET reminder_2h_sent = 1, reminder_2h_date = NOW() WHERE appointment_id = {{$json[\"appointment_id\"]}}",
+        "options": {}
+      },
+      "id": "update-2h-status",
+      "name": "Update 2-Hour Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 600],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Healthcare Database"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule - Daily at 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Appointments (7 Days Out)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Appointments (24 Hours)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Appointments (2 Hours)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointments (7 Days Out)": {
+      "main": [
+        [
+          {
+            "node": "Send 7-Day Reminder Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointments (24 Hours)": {
+      "main": [
+        [
+          {
+            "node": "Send 24-Hour Reminder Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Appointments (2 Hours)": {
+      "main": [
+        [
+          {
+            "node": "Send 2-Hour SMS Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send 7-Day Reminder Email": {
+      "main": [
+        [
+          {
+            "node": "Update 7-Day Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send 24-Hour Reminder Email": {
+      "main": [
+        [
+          {
+            "node": "Update 24-Hour Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send 2-Hour SMS Reminder": {
+      "main": [
+        [
+          {
+            "node": "Update 2-Hour Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "healthcare-appointment-reminders",
+  "meta": {
+    "instanceId": "healthcare-automation"
+  },
+  "tags": [
+    {
+      "name": "healthcare",
+      "id": "1"
+    },
+    {
+      "name": "appointments",
+      "id": "2"
+    },
+    {
+      "name": "patient-care",
+      "id": "3"
+    }
+  ]
+}
+

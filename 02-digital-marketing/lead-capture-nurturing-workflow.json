@@ -1,0 +1,291 @@
+{
+  "name": "Lead Capture & Nurturing System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-capture",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-lead-capture",
+      "name": "Webhook - Lead Capture",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "lead-capture-webhook"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "leadId",
+              "value": "={{$json[\"id\"] || 'LEAD-' + Date.now()}}"
+            },
+            {
+              "name": "fullName",
+              "value": "={{$json[\"firstName\"]}} {{$json[\"lastName\"]}}"
+            },
+            {
+              "name": "email",
+              "value": "={{$json[\"email\"]}}"
+            },
+            {
+              "name": "phone",
+              "value": "={{$json[\"phone\"] || ''}}"
+            },
+            {
+              "name": "company",
+              "value": "={{$json[\"company\"] || ''}}"
+            },
+            {
+              "name": "source",
+              "value": "={{$json[\"source\"] || 'website'}}"
+            },
+            {
+              "name": "captureDate",
+              "value": "={{new Date().toISOString()}}"
+            }
+          ],
+          "number": [
+            {
+              "name": "leadScore",
+              "value": 0
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "normalize-lead-data",
+      "name": "Normalize Lead Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lead Scoring Algorithm\nconst lead = $input.item.json;\nlet score = 0;\n\n// Source scoring\nconst sourceScores = {\n  'referral': 30,\n  'organic': 20,\n  'paid': 15,\n  'social': 10,\n  'website': 5\n};\nscore += sourceScores[lead.source] || 0;\n\n// Company presence\nif (lead.company && lead.company.length > 0) {\n  score += 20;\n}\n\n// Phone number provided\nif (lead.phone && lead.phone.length > 0) {\n  score += 15;\n}\n\n// Email domain scoring (business vs personal)\nconst email = lead.email.toLowerCase();\nconst personalDomains = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com'];\nconst domain = email.split('@')[1];\nif (!personalDomains.includes(domain)) {\n  score += 25; // Business email\n}\n\n// Determine lead quality\nlet quality = 'cold';\nif (score >= 60) quality = 'hot';\nelse if (score >= 30) quality = 'warm';\n\nreturn {\n  ...lead,\n  leadScore: score,\n  leadQuality: quality\n};"
+      },
+      "id": "calculate-lead-score",
+      "name": "Calculate Lead Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "create",
+        "email": "={{$json[\"email\"]}}",
+        "additionalFields": {
+          "firstName": "={{$json[\"fullName\"].split(' ')[0]}}",
+          "lastName": "={{$json[\"fullName\"].split(' ').slice(1).join(' ')}}",
+          "company": "={{$json[\"company\"]}}",
+          "phone": "={{$json[\"phone\"]}}",
+          "customProperties": {
+            "property": [
+              {
+                "name": "lead_source",
+                "value": "={{$json[\"source\"]}}"
+              },
+              {
+                "name": "lead_score",
+                "value": "={{$json[\"leadScore\"]}}"
+              },
+              {
+                "name": "lead_quality",
+                "value": "={{$json[\"leadQuality\"]}}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "create-crm-contact",
+      "name": "Create CRM Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "credentials": {
+        "hubspotApi": {
+          "id": "1",
+          "name": "HubSpot Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"leadQuality\"]}}",
+              "operation": "equals",
+              "value2": "hot"
+            }
+          ]
+        }
+      },
+      "id": "check-lead-quality",
+      "name": "Check if Hot Lead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "channel": "={{$env.SLACK_SALES_CHANNEL}}",
+        "text": "🔥 *HOT LEAD ALERT!*\n\n*Name:* {{$json[\"fullName\"]}}\n*Email:* {{$json[\"email\"]}}\n*Company:* {{$json[\"company\"]}}\n*Phone:* {{$json[\"phone\"]}}\n*Source:* {{$json[\"source\"]}}\n*Lead Score:* {{$json[\"leadScore\"]}} points\n\n*Action Required:* Contact within 1 hour for best conversion rate!\n\n<https://app.hubspot.com/contacts/{{$json[\"id\"]}}|View in CRM>",
+        "otherOptions": {}
+      },
+      "id": "notify-sales-team",
+      "name": "Notify Sales Team (Hot Lead)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1250, 200],
+      "credentials": {
+        "slackApi": {
+          "id": "1",
+          "name": "Slack Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.MARKETING_EMAIL}}",
+        "toEmail": "={{$json[\"email\"]}}",
+        "subject": "Welcome to {{$env.COMPANY_NAME}}! 🎉",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; }\n    .header { background: linear-gradient(135deg, {{$env.BRAND_COLOR_PRIMARY}} 0%, {{$env.BRAND_COLOR_SECONDARY}} 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { background: #ffffff; padding: 40px 30px; }\n    .cta-button { display: inline-block; padding: 15px 40px; background: {{$env.BRAND_COLOR_PRIMARY}}; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: bold; }\n    .benefits { background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; }\n    .benefit-item { padding: 10px 0; border-bottom: 1px solid #e0e0e0; }\n    .benefit-item:last-child { border-bottom: none; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>Welcome Aboard! 🚀</h1>\n    </div>\n    <div class=\"content\">\n      <p>Hi {{$json[\"fullName\"].split(' ')[0]}},</p>\n      \n      <p>Thank you for your interest in {{$env.COMPANY_NAME}}! We're thrilled to have you join our community.</p>\n      \n      <div class=\"benefits\">\n        <h3>Here's what you can expect:</h3>\n        <div class=\"benefit-item\">✅ Expert insights and industry trends</div>\n        <div class=\"benefit-item\">✅ Exclusive resources and guides</div>\n        <div class=\"benefit-item\">✅ Early access to new features</div>\n        <div class=\"benefit-item\">✅ Personalized recommendations</div>\n      </div>\n      \n      <p>To get started, we've prepared a special welcome package just for you:</p>\n      \n      <center>\n        <a href=\"{{$env.COMPANY_WEBSITE}}/welcome?lead={{$json[\"leadId\"]}}\" class=\"cta-button\">Get Your Welcome Package</a>\n      </center>\n      \n      <p>Have questions? Our team is here to help! Simply reply to this email or visit our help center.</p>\n      \n      <p>Looking forward to helping you succeed!</p>\n      \n      <p>Best regards,<br>\n      The {{$env.COMPANY_NAME}} Team</p>\n    </div>\n    <div class=\"footer\">\n      <p>{{$env.COMPANY_NAME}}<br>\n      {{$env.COMPANY_WEBSITE}}<br>\n      {{$env.MARKETING_EMAIL}}</p>\n      <p><a href=\"{{$env.COMPANY_WEBSITE}}/unsubscribe?email={{$json[\"email\"]}}\">Unsubscribe</a></p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-welcome-email",
+      "name": "Send Welcome Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1250, 400],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 3,
+        "unit": "days"
+      },
+      "id": "wait-3-days",
+      "name": "Wait 3 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1450, 400]
+    }
+  ],
+  "connections": {
+    "Webhook - Lead Capture": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Calculate Lead Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Lead Score": {
+      "main": [
+        [
+          {
+            "node": "Create CRM Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create CRM Contact": {
+      "main": [
+        [
+          {
+            "node": "Check if Hot Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Hot Lead": {
+      "main": [
+        [
+          {
+            "node": "Notify Sales Team (Hot Lead)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Wait 3 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "lead-capture-nurturing",
+  "meta": {
+    "instanceId": "digital-marketing-automation"
+  },
+  "tags": [
+    {
+      "name": "marketing",
+      "id": "1"
+    },
+    {
+      "name": "lead-generation",
+      "id": "2"
+    },
+    {
+      "name": "crm",
+      "id": "3"
+    }
+  ]
+}
+

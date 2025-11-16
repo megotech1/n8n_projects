@@ -1,0 +1,271 @@
+{
+  "name": "Order Processing Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-order",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-new-order",
+      "name": "Webhook - New Order",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 400],
+      "webhookId": "new-order-webhook"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "orderId",
+              "value": "={{$json[\"id\"]}}"
+            },
+            {
+              "name": "orderNumber",
+              "value": "={{$json[\"orderNumber\"]}}"
+            },
+            {
+              "name": "customerEmail",
+              "value": "={{$json[\"customer\"][\"email\"]}}"
+            },
+            {
+              "name": "customerName",
+              "value": "={{$json[\"customer\"][\"firstName\"]}} {{$json[\"customer\"][\"lastName\"]}}"
+            },
+            {
+              "name": "shippingAddress",
+              "value": "={{JSON.stringify($json[\"shippingAddress\"])}}"
+            },
+            {
+              "name": "orderTotal",
+              "value": "={{$json[\"totalPrice\"]}}"
+            },
+            {
+              "name": "currency",
+              "value": "={{$json[\"currency\"]}}"
+            },
+            {
+              "name": "paymentStatus",
+              "value": "={{$json[\"financialStatus\"]}}"
+            },
+            {
+              "name": "orderDate",
+              "value": "={{new Date().toISOString()}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "extract-order-data",
+      "name": "Extract Order Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"paymentStatus\"]}}",
+              "operation": "equals",
+              "value2": "paid"
+            }
+          ]
+        }
+      },
+      "id": "verify-payment",
+      "name": "Verify Payment Status",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO orders (order_id, order_number, customer_email, customer_name, total_amount, currency, payment_status, order_date, status) VALUES ('{{$json[\"orderId\"]}}', '{{$json[\"orderNumber\"]}}', '{{$json[\"customerEmail\"]}}', '{{$json[\"customerName\"]}}', {{$json[\"orderTotal\"]}}, '{{$json[\"currency\"]}}', '{{$json[\"paymentStatus\"]}}', NOW(), 'processing')",
+        "options": {}
+      },
+      "id": "save-order-db",
+      "name": "Save Order to Database",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "E-commerce Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Update inventory for each item in the order\nconst items = $input.item.json.lineItems || [];\nconst inventoryUpdates = [];\n\nitems.forEach(item => {\n  inventoryUpdates.push({\n    productId: item.productId,\n    variantId: item.variantId,\n    quantity: item.quantity,\n    sku: item.sku\n  });\n});\n\nreturn inventoryUpdates.map(update => ({\n  json: {\n    ...update,\n    orderId: $input.item.json.orderId\n  }\n}));"
+      },
+      "id": "prepare-inventory-update",
+      "name": "Prepare Inventory Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE inventory SET quantity = quantity - {{$json[\"quantity\"]}}, last_updated = NOW() WHERE sku = '{{$json[\"sku\"]}}'",
+        "options": {}
+      },
+      "id": "update-inventory",
+      "name": "Update Inventory",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [1050, 500],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "E-commerce Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.STORE_EMAIL}}",
+        "toEmail": "={{$json[\"customerEmail\"]}}",
+        "subject": "Order Confirmation #{{$json[\"orderNumber\"]}} - Thank You! 🎉",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .order-summary { background: #f8f9fa; padding: 25px; border-radius: 8px; margin: 25px 0; }\n    .order-detail { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #e0e0e0; }\n    .order-detail:last-child { border-bottom: none; }\n    .label { font-weight: 600; color: #11998e; }\n    .total { font-size: 22px; font-weight: bold; color: #11998e; text-align: right; margin-top: 20px; padding-top: 20px; border-top: 2px solid #11998e; }\n    .status-badge { display: inline-block; padding: 8px 20px; background: #4caf50; color: white; border-radius: 20px; font-size: 14px; font-weight: bold; }\n    .cta-button { display: inline-block; padding: 15px 40px; background: #11998e; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: bold; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>✅ Order Confirmed!</h1>\n      <p style=\"font-size: 18px; margin: 10px 0 0 0;\">Thank you for your purchase!</p>\n    </div>\n    <div class=\"content\">\n      <p>Hi {{$json[\"customerName\"].split(' ')[0]}},</p>\n      \n      <p>Great news! We've received your order and it's being processed.</p>\n      \n      <center>\n        <span class=\"status-badge\">✓ PAYMENT CONFIRMED</span>\n      </center>\n      \n      <div class=\"order-summary\">\n        <h2>Order Summary</h2>\n        <div class=\"order-detail\">\n          <span class=\"label\">Order Number:</span>\n          <span><strong>{{$json[\"orderNumber\"]}}</strong></span>\n        </div>\n        <div class=\"order-detail\">\n          <span class=\"label\">Order Date:</span>\n          <span>{{$json[\"orderDate\"].split('T')[0]}}</span>\n        </div>\n        <div class=\"order-detail\">\n          <span class=\"label\">Payment Status:</span>\n          <span style=\"color: #4caf50; font-weight: bold;\">PAID</span>\n        </div>\n        <div class=\"total\">Total: {{$json[\"currency\"]}} {{$json[\"orderTotal\"]}}</div>\n      </div>\n      \n      <h3>What's Next?</h3>\n      <ul>\n        <li>📦 We're preparing your items for shipment</li>\n        <li>📧 You'll receive a shipping confirmation with tracking info</li>\n        <li>🚚 Estimated delivery: 3-5 business days</li>\n      </ul>\n      \n      <center>\n        <a href=\"{{$env.STORE_URL}}/orders/{{$json[\"orderId\"]}}\" class=\"cta-button\">Track Your Order</a>\n      </center>\n      \n      <p>Questions about your order? We're here to help!</p>\n      \n      <p>Thank you for shopping with us!</p>\n      \n      <p>Best regards,<br>The {{$env.STORE_NAME}} Team</p>\n    </div>\n    <div class=\"footer\">\n      <p><strong>{{$env.STORE_NAME}}</strong></p>\n      <p>{{$env.STORE_URL}} | {{$env.SUPPORT_EMAIL}} | {{$env.SUPPORT_PHONE}}</p>\n      <p style=\"margin-top: 15px;\">Need help? <a href=\"{{$env.STORE_URL}}/support\">Contact Support</a></p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-confirmation-email",
+      "name": "Send Order Confirmation Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1050, 300],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "channel": "={{$env.SLACK_ORDERS_CHANNEL}}",
+        "text": "🛍️ *New Order Received!*\n\n*Order #:* {{$json[\"orderNumber\"]}}\n*Customer:* {{$json[\"customerName\"]}}\n*Total:* {{$json[\"currency\"]}} {{$json[\"orderTotal\"]}}\n*Status:* ✅ Payment Confirmed\n\n<{{$env.STORE_URL}}/admin/orders/{{$json[\"orderId\"]}}|View Order Details>",
+        "otherOptions": {}
+      },
+      "id": "notify-team",
+      "name": "Notify Team on Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1250, 400],
+      "credentials": {
+        "slackApi": {
+          "id": "1",
+          "name": "Slack Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - New Order": {
+      "main": [
+        [
+          {
+            "node": "Extract Order Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Order Data": {
+      "main": [
+        [
+          {
+            "node": "Verify Payment Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Payment Status": {
+      "main": [
+        [
+          {
+            "node": "Save Order to Database",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Inventory Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Order to Database": {
+      "main": [
+        [
+          {
+            "node": "Send Order Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Inventory Update": {
+      "main": [
+        [
+          {
+            "node": "Update Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Order Confirmation Email": {
+      "main": [
+        [
+          {
+            "node": "Notify Team on Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "order-processing-automation",
+  "meta": {
+    "instanceId": "ecommerce-automation"
+  },
+  "tags": [
+    {
+      "name": "ecommerce",
+      "id": "1"
+    },
+    {
+      "name": "orders",
+      "id": "2"
+    },
+    {
+      "name": "fulfillment",
+      "id": "3"
+    }
+  ]
+}
+

@@ -1,0 +1,298 @@
+{
+  "name": "Restaurant Reservation Management System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-reservation",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-reservation",
+      "name": "Webhook - New Reservation",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 400],
+      "webhookId": "new-reservation-webhook"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "reservationId",
+              "value": "={{$json[\"id\"] || 'RES-' + Date.now()}}"
+            },
+            {
+              "name": "guestName",
+              "value": "={{$json[\"firstName\"]}} {{$json[\"lastName\"]}}"
+            },
+            {
+              "name": "guestEmail",
+              "value": "={{$json[\"email\"]}}"
+            },
+            {
+              "name": "guestPhone",
+              "value": "={{$json[\"phone\"]}}"
+            },
+            {
+              "name": "reservationDate",
+              "value": "={{$json[\"date\"]}}"
+            },
+            {
+              "name": "reservationTime",
+              "value": "={{$json[\"time\"]}}"
+            },
+            {
+              "name": "partySize",
+              "value": "={{$json[\"partySize\"]}}"
+            },
+            {
+              "name": "specialRequests",
+              "value": "={{$json[\"specialRequests\"] || ''}}"
+            },
+            {
+              "name": "occasion",
+              "value": "={{$json[\"occasion\"] || ''}}"
+            },
+            {
+              "name": "source",
+              "value": "={{$json[\"source\"] || 'website'}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "extract-reservation-data",
+      "name": "Extract Reservation Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT COUNT(*) as current_reservations FROM reservations WHERE reservation_date = '{{$json[\"reservationDate\"]}}' AND reservation_time = '{{$json[\"reservationTime\"]}}' AND status = 'confirmed'",
+        "options": {}
+      },
+      "id": "check-capacity",
+      "name": "Check Current Capacity",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [650, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Restaurant Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json[\"current_reservations\"]}}",
+              "operation": "smaller",
+              "value2": "={{$env.MAX_CAPACITY}}"
+            }
+          ]
+        }
+      },
+      "id": "verify-availability",
+      "name": "Verify Availability",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 400]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "reservations",
+        "columns": "reservation_id, guest_name, guest_email, guest_phone, reservation_date, reservation_time, party_size, special_requests, occasion, source, status, created_at",
+        "values": "'{{$node[\"Extract Reservation Data\"].json[\"reservationId\"]}}', '{{$node[\"Extract Reservation Data\"].json[\"guestName\"]}}', '{{$node[\"Extract Reservation Data\"].json[\"guestEmail\"]}}', '{{$node[\"Extract Reservation Data\"].json[\"guestPhone\"]}}', '{{$node[\"Extract Reservation Data\"].json[\"reservationDate\"]}}', '{{$node[\"Extract Reservation Data\"].json[\"reservationTime\"]}}', {{$node[\"Extract Reservation Data\"].json[\"partySize\"]}}, '{{$node[\"Extract Reservation Data\"].json[\"specialRequests\"]}}', '{{$node[\"Extract Reservation Data\"].json[\"occasion\"]}}', '{{$node[\"Extract Reservation Data\"].json[\"source\"]}}', 'confirmed', NOW()",
+        "options": {}
+      },
+      "id": "save-reservation",
+      "name": "Save Reservation",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [1050, 300],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Restaurant Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.RESTAURANT_EMAIL}}",
+        "toEmail": "={{$node[\"Extract Reservation Data\"].json[\"guestEmail\"]}}",
+        "subject": "Reservation Confirmed at {{$env.RESTAURANT_NAME}} 🍽️",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .reservation-card { background: #f8f9fa; border-left: 4px solid #ff6b6b; padding: 25px; border-radius: 8px; margin: 25px 0; }\n    .detail-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #e0e0e0; }\n    .detail-row:last-child { border-bottom: none; }\n    .label { font-weight: 600; color: #ff6b6b; }\n    .special-note { background: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 5px; margin: 20px 0; }\n    .cta-button { display: inline-block; padding: 15px 40px; background: #ff6b6b; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: bold; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>✅ Reservation Confirmed!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$node[\"Extract Reservation Data\"].json[\"guestName\"].split(' ')[0]}},</p>\n      \n      <p>We're delighted to confirm your reservation at <strong>{{$env.RESTAURANT_NAME}}</strong>!</p>\n      \n      <div class=\"reservation-card\">\n        <h2 style=\"margin-top: 0; color: #ff6b6b;\">Reservation Details</h2>\n        <div class=\"detail-row\">\n          <span class=\"label\">Confirmation #:</span>\n          <span><strong>{{$node[\"Extract Reservation Data\"].json[\"reservationId\"]}}</strong></span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Date:</span>\n          <span>{{$node[\"Extract Reservation Data\"].json[\"reservationDate\"]}}</span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Time:</span>\n          <span>{{$node[\"Extract Reservation Data\"].json[\"reservationTime\"]}}</span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Party Size:</span>\n          <span>{{$node[\"Extract Reservation Data\"].json[\"partySize\"]}} guests</span>\n        </div>\n        <div class=\"detail-row\">\n          <span class=\"label\">Name:</span>\n          <span>{{$node[\"Extract Reservation Data\"].json[\"guestName\"]}}</span>\n        </div>\n      </div>\n      \n      <div class=\"special-note\">\n        <strong>📍 Location:</strong><br>\n        {{$env.RESTAURANT_ADDRESS}}<br><br>\n        <strong>📞 Contact:</strong> {{$env.RESTAURANT_PHONE}}\n      </div>\n      \n      <h3>Important Information:</h3>\n      <ul>\n        <li>Please arrive on time. We'll hold your table for 15 minutes.</li>\n        <li>If you need to cancel or modify, please do so at least 24 hours in advance.</li>\n        <li>For parties larger than shown, please contact us directly.</li>\n      </ul>\n      \n      <center>\n        <a href=\"{{$env.RESTAURANT_WEBSITE}}/reservations/{{$node[\"Extract Reservation Data\"].json[\"reservationId\"]}}\" class=\"cta-button\">View/Modify Reservation</a>\n      </center>\n      \n      <p>We look forward to serving you an unforgettable dining experience!</p>\n      \n      <p>Warm regards,<br>\n      <strong>The {{$env.RESTAURANT_NAME}} Team</strong></p>\n    </div>\n    <div class=\"footer\">\n      <p><strong>{{$env.RESTAURANT_NAME}}</strong><br>\n      {{$env.RESTAURANT_ADDRESS}}<br>\n      {{$env.RESTAURANT_PHONE}} | {{$env.RESTAURANT_EMAIL}}</p>\n      <p>{{$env.RESTAURANT_WEBSITE}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-confirmation-email",
+      "name": "Send Confirmation Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1250, 300],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "accountSid": "={{$env.TWILIO_ACCOUNT_SID}}",
+        "fromPhoneNumber": "={{$env.RESTAURANT_PHONE}}",
+        "toPhoneNumber": "={{$node[\"Extract Reservation Data\"].json[\"guestPhone\"]}}",
+        "message": "Hi {{$node[\"Extract Reservation Data\"].json[\"guestName\"].split(' ')[0]}}! Your reservation at {{$env.RESTAURANT_NAME}} is confirmed for {{$node[\"Extract Reservation Data\"].json[\"reservationDate\"]}} at {{$node[\"Extract Reservation Data\"].json[\"reservationTime\"]}} for {{$node[\"Extract Reservation Data\"].json[\"partySize\"]}} guests. Confirmation #{{$node[\"Extract Reservation Data\"].json[\"reservationId\"]}}. See you soon!",
+        "options": {}
+      },
+      "id": "send-sms-confirmation",
+      "name": "Send SMS Confirmation",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [1250, 450],
+      "credentials": {
+        "twilioApi": {
+          "id": "1",
+          "name": "Twilio Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "channel": "={{$env.SLACK_RESTAURANT_CHANNEL}}",
+        "text": "🍽️ *New Reservation*\n\n*Guest:* {{$node[\"Extract Reservation Data\"].json[\"guestName\"]}}\n*Date:* {{$node[\"Extract Reservation Data\"].json[\"reservationDate\"]}}\n*Time:* {{$node[\"Extract Reservation Data\"].json[\"reservationTime\"]}}\n*Party Size:* {{$node[\"Extract Reservation Data\"].json[\"partySize\"]}} guests\n*Occasion:* {{$node[\"Extract Reservation Data\"].json[\"occasion\"]}}\n*Special Requests:* {{$node[\"Extract Reservation Data\"].json[\"specialRequests\"]}}\n\n*Confirmation #:* {{$node[\"Extract Reservation Data\"].json[\"reservationId\"]}}",
+        "otherOptions": {}
+      },
+      "id": "notify-staff",
+      "name": "Notify Staff",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1450, 400],
+      "credentials": {
+        "slackApi": {
+          "id": "1",
+          "name": "Slack Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - New Reservation": {
+      "main": [
+        [
+          {
+            "node": "Extract Reservation Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Reservation Data": {
+      "main": [
+        [
+          {
+            "node": "Check Current Capacity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Current Capacity": {
+      "main": [
+        [
+          {
+            "node": "Verify Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Availability": {
+      "main": [
+        [
+          {
+            "node": "Save Reservation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Reservation": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send SMS Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Confirmation Email": {
+      "main": [
+        [
+          {
+            "node": "Notify Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SMS Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Notify Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "reservation-management",
+  "meta": {
+    "instanceId": "restaurant-automation"
+  },
+  "tags": [
+    {
+      "name": "restaurant",
+      "id": "1"
+    },
+    {
+      "name": "reservations",
+      "id": "2"
+    },
+    {
+      "name": "hospitality",
+      "id": "3"
+    }
+  ]
+}
+

@@ -1,0 +1,414 @@
+{
+  "name": "Social Media Automation Hub",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */4 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule - Every 4 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM social_posts WHERE scheduled_time <= NOW() AND status = 'pending' AND scheduled_time > DATE_SUB(NOW(), INTERVAL 4 HOUR) ORDER BY scheduled_time ASC",
+        "options": {}
+      },
+      "id": "get-scheduled-posts",
+      "name": "Get Scheduled Posts",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 300],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Marketing Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"platforms\"]}}",
+              "operation": "contains",
+              "value2": "twitter"
+            }
+          ]
+        }
+      },
+      "id": "check-twitter",
+      "name": "Check if Twitter Post",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"platforms\"]}}",
+              "operation": "contains",
+              "value2": "linkedin"
+            }
+          ]
+        }
+      },
+      "id": "check-linkedin",
+      "name": "Check if LinkedIn Post",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"platforms\"]}}",
+              "operation": "contains",
+              "value2": "facebook"
+            }
+          ]
+        }
+      },
+      "id": "check-facebook",
+      "name": "Check if Facebook Post",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 600]
+    },
+    {
+      "parameters": {
+        "resource": "tweet",
+        "operation": "create",
+        "text": "={{$json[\"content\"]}}",
+        "additionalFields": {}
+      },
+      "id": "post-to-twitter",
+      "name": "Post to Twitter",
+      "type": "n8n-nodes-base.twitter",
+      "typeVersion": 2,
+      "position": [850, 200],
+      "credentials": {
+        "twitterOAuth2Api": {
+          "id": "1",
+          "name": "Twitter Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "text": "={{$json[\"content\"]}}",
+        "additionalFields": {
+          "visibility": "public"
+        }
+      },
+      "id": "post-to-linkedin",
+      "name": "Post to LinkedIn",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [850, 400],
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "1",
+          "name": "LinkedIn Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "message": "={{$json[\"content\"]}}",
+        "additionalFields": {}
+      },
+      "id": "post-to-facebook",
+      "name": "Post to Facebook",
+      "type": "n8n-nodes-base.facebook",
+      "typeVersion": 1,
+      "position": [850, 600],
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "1",
+          "name": "Facebook Page"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE social_posts SET status = 'published', published_at = NOW() WHERE id = {{$json[\"id\"]}}",
+        "options": {}
+      },
+      "id": "update-post-status",
+      "name": "Update Post Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [1050, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Marketing Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "social-mention",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-mention",
+      "name": "Webhook - Social Mention",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 800],
+      "webhookId": "social-mention-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sentiment Analysis using simple keyword matching\n// In production, use OpenAI or Google NLP API\n\nconst mention = $input.item.json;\nconst text = mention.text.toLowerCase();\n\nconst positiveWords = ['great', 'awesome', 'excellent', 'love', 'amazing', 'fantastic', 'wonderful', 'best', 'perfect', 'thank'];\nconst negativeWords = ['bad', 'terrible', 'awful', 'hate', 'worst', 'poor', 'disappointed', 'issue', 'problem', 'broken'];\n\nlet positiveCount = 0;\nlet negativeCount = 0;\n\npositiveWords.forEach(word => {\n  if (text.includes(word)) positiveCount++;\n});\n\nnegativeWords.forEach(word => {\n  if (text.includes(word)) negativeCount++;\n});\n\nlet sentiment = 'neutral';\nlet score = 0;\n\nif (positiveCount > negativeCount) {\n  sentiment = 'positive';\n  score = positiveCount - negativeCount;\n} else if (negativeCount > positiveCount) {\n  sentiment = 'negative';\n  score = negativeCount - positiveCount;\n}\n\nreturn {\n  ...mention,\n  sentiment: sentiment,\n  sentimentScore: score,\n  requiresResponse: sentiment === 'negative' || mention.isQuestion\n};"
+      },
+      "id": "analyze-sentiment",
+      "name": "Analyze Sentiment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 800]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"sentiment\"]}}",
+              "operation": "equals",
+              "value2": "negative"
+            }
+          ]
+        }
+      },
+      "id": "check-negative-mention",
+      "name": "Check if Negative",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 800]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "channel": "={{$env.SLACK_SOCIAL_CHANNEL}}",
+        "text": "⚠️ *Negative Social Mention Alert*\n\n*Platform:* {{$json[\"platform\"]}}\n*User:* @{{$json[\"username\"]}}\n*Sentiment Score:* -{{$json[\"sentimentScore\"]}}\n\n*Message:*\n{{$json[\"text\"]}}\n\n*Action Required:* Respond within 1 hour\n\n<{{$json[\"url\"]}}|View & Respond>",
+        "otherOptions": {}
+      },
+      "id": "alert-negative-mention",
+      "name": "Alert Team - Negative Mention",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [850, 900],
+      "credentials": {
+        "slackApi": {
+          "id": "1",
+          "name": "Slack Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "social_mentions",
+        "columns": "platform, username, text, sentiment, sentiment_score, url, created_at",
+        "values": "={{$json[\"platform\"]}}, ={{$json[\"username\"]}}, ={{$json[\"text\"]}}, ={{$json[\"sentiment\"]}}, ={{$json[\"sentimentScore\"]}}, ={{$json[\"url\"]}}, NOW()",
+        "options": {}
+      },
+      "id": "log-mention",
+      "name": "Log Mention to Database",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 700],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Marketing Database"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule - Every 4 Hours": {
+      "main": [
+        [
+          {
+            "node": "Get Scheduled Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Scheduled Posts": {
+      "main": [
+        [
+          {
+            "node": "Check if Twitter Post",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check if LinkedIn Post",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check if Facebook Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Twitter Post": {
+      "main": [
+        [
+          {
+            "node": "Post to Twitter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if LinkedIn Post": {
+      "main": [
+        [
+          {
+            "node": "Post to LinkedIn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Facebook Post": {
+      "main": [
+        [
+          {
+            "node": "Post to Facebook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Twitter": {
+      "main": [
+        [
+          {
+            "node": "Update Post Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to LinkedIn": {
+      "main": [
+        [
+          {
+            "node": "Update Post Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Facebook": {
+      "main": [
+        [
+          {
+            "node": "Update Post Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - Social Mention": {
+      "main": [
+        [
+          {
+            "node": "Analyze Sentiment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Sentiment": {
+      "main": [
+        [
+          {
+            "node": "Check if Negative",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Mention to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Negative": {
+      "main": [
+        [
+          {
+            "node": "Alert Team - Negative Mention",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "social-media-automation",
+  "meta": {
+    "instanceId": "digital-marketing-automation"
+  },
+  "tags": [
+    {
+      "name": "marketing",
+      "id": "1"
+    },
+    {
+      "name": "social-media",
+      "id": "2"
+    },
+    {
+      "name": "automation",
+      "id": "3"
+    }
+  ]
+}
+

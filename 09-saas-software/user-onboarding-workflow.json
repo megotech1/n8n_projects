@@ -1,0 +1,237 @@
+{
+  "name": "SaaS User Onboarding Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-user-signup",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-signup",
+      "name": "Webhook - New User Signup",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 400],
+      "webhookId": "new-user-signup-webhook"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "userId",
+              "value": "={{$json[\"id\"] || $json[\"user_id\"]}}"
+            },
+            {
+              "name": "userEmail",
+              "value": "={{$json[\"email\"]}}"
+            },
+            {
+              "name": "userName",
+              "value": "={{$json[\"name\"] || $json[\"first_name\"] + ' ' + $json[\"last_name\"]}}"
+            },
+            {
+              "name": "signupDate",
+              "value": "={{new Date().toISOString()}}"
+            },
+            {
+              "name": "plan",
+              "value": "={{$json[\"plan\"] || 'trial'}}"
+            },
+            {
+              "name": "source",
+              "value": "={{$json[\"source\"] || 'direct'}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "extract-user-data",
+      "name": "Extract User Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "users",
+        "columns": "user_id, email, name, signup_date, plan, source, onboarding_status",
+        "values": "'{{$json[\"userId\"]}}', '{{$json[\"userEmail\"]}}', '{{$json[\"userName\"]}}', NOW(), '{{$json[\"plan\"]}}', '{{$json[\"source\"]}}', 'started'",
+        "options": {}
+      },
+      "id": "save-user",
+      "name": "Save User to Database",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [650, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "SaaS Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.COMPANY_EMAIL}}",
+        "toEmail": "={{$json[\"userEmail\"]}}",
+        "subject": "Welcome to {{$env.PRODUCT_NAME}}! Let's Get Started 🚀",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .checklist { background: #f0f7ff; border-left: 4px solid #667eea; padding: 25px; border-radius: 8px; margin: 25px 0; }\n    .checklist-item { padding: 12px 0; border-bottom: 1px solid #d0e4ff; }\n    .checklist-item:last-child { border-bottom: none; }\n    .button { display: inline-block; padding: 15px 40px; background: #667eea; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: bold; }\n    .feature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 25px 0; }\n    .feature-card { background: #f8f9fa; padding: 20px; border-radius: 8px; text-align: center; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🎉 Welcome to {{$env.PRODUCT_NAME}}!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Hi {{$json[\"userName\"].split(' ')[0]}},</p>\n      \n      <p>We're thrilled to have you on board! You've just joined thousands of users who are already transforming their workflow with <strong>{{$env.PRODUCT_NAME}}</strong>.</p>\n      \n      <div class=\"checklist\">\n        <h2 style=\"margin-top: 0; color: #667eea;\">✅ Your Quick Start Checklist</h2>\n        <div class=\"checklist-item\">1️⃣ Complete your profile setup</div>\n        <div class=\"checklist-item\">2️⃣ Take the 2-minute product tour</div>\n        <div class=\"checklist-item\">3️⃣ Create your first project</div>\n        <div class=\"checklist-item\">4️⃣ Invite your team members</div>\n        <div class=\"checklist-item\">5️⃣ Explore integrations</div>\n      </div>\n      \n      <center>\n        <a href=\"{{$env.PRODUCT_URL}}/onboarding?user={{$json[\"userId\"]}}\" class=\"button\">Start Your Tour</a>\n      </center>\n      \n      <h3>🌟 What You Can Do with {{$env.PRODUCT_NAME}}:</h3>\n      <div class=\"feature-grid\">\n        <div class=\"feature-card\">\n          <h4>⚡ Automate</h4>\n          <p>Save hours every week</p>\n        </div>\n        <div class=\"feature-card\">\n          <h4>🤝 Collaborate</h4>\n          <p>Work better together</p>\n        </div>\n        <div class=\"feature-card\">\n          <h4>📊 Analyze</h4>\n          <p>Make data-driven decisions</p>\n        </div>\n        <div class=\"feature-card\">\n          <h4>🔗 Integrate</h4>\n          <p>Connect your tools</p>\n        </div>\n      </div>\n      \n      <h3>📚 Helpful Resources:</h3>\n      <p>\n        📖 <a href=\"{{$env.DOCS_URL}}/getting-started\">Getting Started Guide</a><br>\n        🎥 <a href=\"{{$env.MARKETING_URL}}/tutorials\">Video Tutorials</a><br>\n        💬 <a href=\"{{$env.MARKETING_URL}}/community\">Join Our Community</a><br>\n        📧 <a href=\"mailto:{{$env.SUPPORT_EMAIL}}\">Contact Support</a>\n      </p>\n      \n      <p>Have questions? Just hit reply - we're here to help!</p>\n      \n      <p>Let's make great things happen together!</p>\n      \n      <p>Best regards,<br>\n      <strong>The {{$env.COMPANY_NAME}} Team</strong></p>\n    </div>\n    <div class=\"footer\">\n      <p><strong>{{$env.COMPANY_NAME}}</strong><br>\n      {{$env.COMPANY_EMAIL}} | {{$env.MARKETING_URL}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-welcome-email",
+      "name": "Send Welcome Email (Day 0)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [850, 400],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "days"
+      },
+      "id": "wait-1-day",
+      "name": "Wait 1 Day",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1050, 400],
+      "webhookId": "wait-1day-webhook"
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.COMPANY_EMAIL}}",
+        "toEmail": "={{$json[\"userEmail\"]}}",
+        "subject": "Quick Win: Your First {{$env.PRODUCT_NAME}} Project",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .button { display: inline-block; padding: 15px 40px; background: #11998e; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: bold; }\n    .tip-box { background: #e8f5e9; border-left: 4px solid #4caf50; padding: 20px; border-radius: 8px; margin: 20px 0; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>💡 Let's Create Your First Project!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Hi {{$json[\"userName\"].split(' ')[0]}},</p>\n      \n      <p>Ready for a quick win? Let's create your first project in {{$env.PRODUCT_NAME}}. It takes less than 5 minutes!</p>\n      \n      <div class=\"tip-box\">\n        <strong>💡 Pro Tip:</strong> Start with a small project to get familiar with the platform. You can always scale up later!\n      </div>\n      \n      <center>\n        <a href=\"{{$env.PRODUCT_URL}}/projects/new\" class=\"button\">Create Your First Project</a>\n      </center>\n      \n      <p>Need inspiration? Check out our <a href=\"{{$env.DOCS_URL}}/templates\">project templates</a> to get started faster.</p>\n      \n      <p>Cheers,<br>\n      <strong>The {{$env.COMPANY_NAME}} Team</strong></p>\n    </div>\n    <div class=\"footer\">\n      <p>{{$env.COMPANY_NAME}} | {{$env.SUPPORT_EMAIL}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-day1-email",
+      "name": "Send Day 1 Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1250, 400],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "channel": "={{$env.SLACK_GROWTH_CHANNEL}}",
+        "text": "🎉 *New User Signup*\n\n*Name:* {{$json[\"userName\"]}}\n*Email:* {{$json[\"userEmail\"]}}\n*Plan:* {{$json[\"plan\"]}}\n*Source:* {{$json[\"source\"]}}\n*Signup Date:* {{$json[\"signupDate\"]}}\n\nWelcome email sent!",
+        "otherOptions": {}
+      },
+      "id": "notify-team",
+      "name": "Notify Growth Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [850, 550],
+      "credentials": {
+        "slackApi": {
+          "id": "1",
+          "name": "Slack Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - New User Signup": {
+      "main": [
+        [
+          {
+            "node": "Extract User Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract User Data": {
+      "main": [
+        [
+          {
+            "node": "Save User to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save User to Database": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome Email (Day 0)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notify Growth Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Welcome Email (Day 0)": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Day": {
+      "main": [
+        [
+          {
+            "node": "Send Day 1 Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "saas-user-onboarding",
+  "meta": {
+    "instanceId": "saas-automation"
+  },
+  "tags": [
+    {
+      "name": "saas",
+      "id": "1"
+    },
+    {
+      "name": "onboarding",
+      "id": "2"
+    },
+    {
+      "name": "user-engagement",
+      "id": "3"
+    }
+  ]
+}
+

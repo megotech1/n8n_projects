@@ -1,0 +1,267 @@
+{
+  "name": "Travel Review Request Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule - Daily at 10 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM bookings WHERE return_date = CURDATE() - INTERVAL 5 DAY AND review_request_sent = 0 AND booking_status = 'completed'",
+        "options": {}
+      },
+      "id": "get-eligible-bookings",
+      "name": "Get Eligible Bookings",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 300],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Travel Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.COMPANY_EMAIL}}",
+        "toEmail": "={{$json[\"customer_email\"]}}",
+        "subject": "Share Your Experience & Get 10% Off Your Next Trip! ⭐",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; }\n    .container { max-width: 600px; margin: 0 auto; padding: 20px; }\n    .header { background: linear-gradient(135deg, #ffd89b 0%, #19547b 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }\n    .content { background: #ffffff; padding: 30px; border: 1px solid #e0e0e0; }\n    .review-buttons { text-align: center; margin: 30px 0; }\n    .review-button { display: inline-block; padding: 15px 30px; margin: 10px; background: #19547b; color: white; text-decoration: none; border-radius: 8px; font-weight: bold; }\n    .incentive-box { background: #fff3cd; border: 2px dashed #ffc107; padding: 20px; text-align: center; border-radius: 8px; margin: 20px 0; }\n    .footer { background: #f8f9fa; padding: 20px; text-align: center; border-radius: 0 0 10px 10px; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>⭐ We'd Love Your Feedback!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"customer_name\"]}},</p>\n      <p>We hope you had a wonderful time in <strong>{{$json[\"destination\"]}}</strong>!</p>\n      \n      <p>Your feedback is incredibly valuable to us and helps other travelers make informed decisions. Would you take a moment to share your experience?</p>\n      \n      <div class=\"review-buttons\">\n        <a href=\"https://www.google.com/maps/search/?api=1&query={{$env.COMPANY_NAME}}\" class=\"review-button\">📍 Review on Google</a>\n        <a href=\"https://www.tripadvisor.com/UserReview\" class=\"review-button\">✈️ Review on TripAdvisor</a>\n        <a href=\"https://www.trustpilot.com/evaluate/{{$env.COMPANY_DOMAIN}}\" class=\"review-button\">⭐ Review on Trustpilot</a>\n      </div>\n      \n      <div class=\"incentive-box\">\n        <h2>🎁 Special Thank You Gift!</h2>\n        <p><strong>Leave a review and receive 10% OFF your next booking!</strong></p>\n        <p>Use code: <strong>REVIEW10</strong></p>\n        <p style=\"font-size: 12px; color: #666;\">Valid for 90 days on bookings over $500</p>\n      </div>\n      \n      <p>Your honest feedback takes just 2 minutes and means the world to us. Thank you for being an amazing customer!</p>\n      \n      <p>Best regards,<br>The {{$env.COMPANY_NAME}} Team</p>\n    </div>\n    <div class=\"footer\">\n      <p>Booking Reference: {{$json[\"booking_id\"]}}</p>\n      <p>{{$env.COMPANY_NAME}} | {{$env.SUPPORT_EMAIL}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-review-request",
+      "name": "Send Review Request Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [650, 300],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE bookings SET review_request_sent = 1, review_request_date = NOW() WHERE booking_id = {{$json[\"booking_id\"]}}",
+        "options": {}
+      },
+      "id": "update-review-status",
+      "name": "Update Review Request Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 300],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Travel Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO discount_codes (customer_id, code, discount_percentage, valid_until, min_booking_amount) VALUES ({{$json[\"customer_id\"]}}, 'REVIEW10', 10, DATE_ADD(NOW(), INTERVAL 90 DAY), 500)",
+        "options": {}
+      },
+      "id": "create-discount-code",
+      "name": "Create Discount Code",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Travel Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "review-submitted",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-review-submitted",
+      "name": "Webhook - Review Submitted",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 600],
+      "webhookId": "review-submitted-webhook"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "channel": "={{$env.SLACK_REVIEWS_CHANNEL}}",
+        "text": "🌟 New Review Received!\n\n*Customer:* {{$json[\"customer_name\"]}}\n*Destination:* {{$json[\"destination\"]}}\n*Rating:* {{$json[\"rating\"]}}/5 ⭐\n*Platform:* {{$json[\"platform\"]}}\n\n*Review:*\n{{$json[\"review_text\"]}}\n\n<{{$json[\"review_url\"]}}|View Review>",
+        "otherOptions": {}
+      },
+      "id": "notify-team-slack",
+      "name": "Notify Team on Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [450, 600],
+      "credentials": {
+        "slackApi": {
+          "id": "1",
+          "name": "Slack Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json[\"rating\"]}}",
+              "operation": "smaller",
+              "value2": 3
+            }
+          ]
+        }
+      },
+      "id": "check-rating",
+      "name": "Check if Negative Review",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 600]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.COMPANY_EMAIL}}",
+        "toEmail": "={{$env.MANAGEMENT_EMAIL}}",
+        "subject": "⚠️ Negative Review Alert - Immediate Action Required",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<body style=\"font-family: Arial, sans-serif;\">\n  <h2 style=\"color: #d32f2f;\">⚠️ Negative Review Alert</h2>\n  <p>A customer has left a review with a low rating. Immediate follow-up recommended.</p>\n  \n  <div style=\"background: #ffebee; padding: 15px; border-left: 4px solid #d32f2f; margin: 20px 0;\">\n    <p><strong>Customer:</strong> {{$json[\"customer_name\"]}}</p>\n    <p><strong>Email:</strong> {{$json[\"customer_email\"]}}</p>\n    <p><strong>Booking:</strong> {{$json[\"booking_id\"]}}</p>\n    <p><strong>Destination:</strong> {{$json[\"destination\"]}}</p>\n    <p><strong>Rating:</strong> {{$json[\"rating\"]}}/5 ⭐</p>\n    <p><strong>Platform:</strong> {{$json[\"platform\"]}}</p>\n  </div>\n  \n  <p><strong>Review:</strong></p>\n  <p style=\"background: #f5f5f5; padding: 15px; border-radius: 5px;\">{{$json[\"review_text\"]}}</p>\n  \n  <p><a href=\"{{$json[\"review_url\"]}}\" style=\"background: #d32f2f; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block;\">View Review</a></p>\n  \n  <p>Please reach out to the customer within 24 hours to address their concerns.</p>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "alert-management",
+      "name": "Alert Management",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [850, 700],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule - Daily at 10 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Eligible Bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Eligible Bookings": {
+      "main": [
+        [
+          {
+            "node": "Send Review Request Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Review Request Email": {
+      "main": [
+        [
+          {
+            "node": "Update Review Request Status",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create Discount Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - Review Submitted": {
+      "main": [
+        [
+          {
+            "node": "Notify Team on Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Team on Slack": {
+      "main": [
+        [
+          {
+            "node": "Check if Negative Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Negative Review": {
+      "main": [
+        [
+          {
+            "node": "Alert Management",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "travel-review-request",
+  "meta": {
+    "instanceId": "travel-company-automation"
+  },
+  "tags": [
+    {
+      "name": "travel",
+      "id": "1"
+    },
+    {
+      "name": "reviews",
+      "id": "2"
+    },
+    {
+      "name": "customer-feedback",
+      "id": "3"
+    }
+  ]
+}
+

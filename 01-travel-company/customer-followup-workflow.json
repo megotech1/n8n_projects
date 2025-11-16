@@ -1,0 +1,218 @@
+{
+  "name": "Travel Customer Follow-Up Sequence",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule - Daily Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM bookings WHERE departure_date BETWEEN CURDATE() + INTERVAL 7 DAY AND CURDATE() + INTERVAL 8 DAY AND pre_trip_email_sent = 0",
+        "options": {}
+      },
+      "id": "get-upcoming-trips",
+      "name": "Get Upcoming Trips (7 Days)",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 200],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Travel Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM bookings WHERE return_date = CURDATE() - INTERVAL 2 DAY AND post_trip_email_sent = 0",
+        "options": {}
+      },
+      "id": "get-completed-trips",
+      "name": "Get Completed Trips (2 Days Ago)",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Travel Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.COMPANY_EMAIL}}",
+        "toEmail": "={{$json[\"customer_email\"]}}",
+        "subject": "Get Ready for Your Trip to {{$json[\"destination\"]}}! 🌍",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; }\n    .container { max-width: 600px; margin: 0 auto; padding: 20px; }\n    .header { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }\n    .content { background: #ffffff; padding: 30px; border: 1px solid #e0e0e0; }\n    .tip-box { background: #e8f5e9; border-left: 4px solid #4caf50; padding: 15px; margin: 15px 0; border-radius: 4px; }\n    .checklist { list-style: none; padding: 0; }\n    .checklist li { padding: 10px 0; border-bottom: 1px solid #e0e0e0; }\n    .checklist li:before { content: '✓ '; color: #4caf50; font-weight: bold; margin-right: 10px; }\n    .footer { background: #f8f9fa; padding: 20px; text-align: center; border-radius: 0 0 10px 10px; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>🎒 Your Adventure Awaits!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"customer_name\"]}},</p>\n      <p>Your trip to <strong>{{$json[\"destination\"]}}</strong> is just 7 days away! We wanted to share some helpful tips to ensure you're fully prepared.</p>\n      \n      <div class=\"tip-box\">\n        <h3>📋 Pre-Travel Checklist</h3>\n        <ul class=\"checklist\">\n          <li>Check passport validity (6 months minimum)</li>\n          <li>Verify visa requirements</li>\n          <li>Review travel insurance coverage</li>\n          <li>Download offline maps</li>\n          <li>Notify your bank of travel dates</li>\n          <li>Pack essential medications</li>\n          <li>Make copies of important documents</li>\n        </ul>\n      </div>\n      \n      <h3>🌟 Destination Highlights</h3>\n      <p>Don't miss these amazing experiences in {{$json[\"destination\"]}}:</p>\n      <ul>\n        <li>Local cuisine and food markets</li>\n        <li>Historical landmarks and museums</li>\n        <li>Natural attractions and scenic spots</li>\n        <li>Cultural events and festivals</li>\n      </ul>\n      \n      <div class=\"tip-box\">\n        <h3>💡 Pro Tips</h3>\n        <p><strong>Weather:</strong> Check the forecast and pack accordingly</p>\n        <p><strong>Currency:</strong> Exchange some local currency before arrival</p>\n        <p><strong>Language:</strong> Learn a few basic phrases</p>\n        <p><strong>Emergency:</strong> Save our 24/7 support number: {{$env.SUPPORT_PHONE}}</p>\n      </div>\n      \n      <p>If you have any questions or need assistance, we're here to help!</p>\n      \n      <p>Safe travels,<br>The {{$env.COMPANY_NAME}} Team</p>\n    </div>\n    <div class=\"footer\">\n      <p>Booking Reference: {{$json[\"booking_id\"]}}</p>\n      <p>{{$env.COMPANY_NAME}} | {{$env.SUPPORT_EMAIL}} | {{$env.SUPPORT_PHONE}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-pre-trip-email",
+      "name": "Send Pre-Trip Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [650, 200],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.COMPANY_EMAIL}}",
+        "toEmail": "={{$json[\"customer_email\"]}}",
+        "subject": "Welcome Back! How Was Your Trip? 🌟",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; }\n    .container { max-width: 600px; margin: 0 auto; padding: 20px; }\n    .header { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }\n    .content { background: #ffffff; padding: 30px; border: 1px solid #e0e0e0; }\n    .button { display: inline-block; padding: 12px 30px; background: #f5576c; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; }\n    .footer { background: #f8f9fa; padding: 20px; text-align: center; border-radius: 0 0 10px 10px; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>💙 Thank You for Traveling With Us!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"customer_name\"]}},</p>\n      <p>We hope you had an amazing time in <strong>{{$json[\"destination\"]}}</strong>!</p>\n      \n      <p>Your experience matters to us, and we'd love to hear about your journey. Your feedback helps us improve and assists other travelers in planning their adventures.</p>\n      \n      <p>We're also here to help you plan your next adventure! As a valued customer, you'll receive exclusive offers and early access to special deals.</p>\n      \n      <p>Thank you for choosing {{$env.COMPANY_NAME}}. We look forward to being part of your next journey!</p>\n      \n      <p>Warm regards,<br>The {{$env.COMPANY_NAME}} Team</p>\n    </div>\n    <div class=\"footer\">\n      <p>{{$env.COMPANY_NAME}} | {{$env.SUPPORT_EMAIL}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-post-trip-email",
+      "name": "Send Post-Trip Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [650, 400],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE bookings SET pre_trip_email_sent = 1, pre_trip_email_date = NOW() WHERE booking_id = {{$json[\"booking_id\"]}}",
+        "options": {}
+      },
+      "id": "update-pre-trip-status",
+      "name": "Update Pre-Trip Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 200],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Travel Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE bookings SET post_trip_email_sent = 1, post_trip_email_date = NOW() WHERE booking_id = {{$json[\"booking_id\"]}}",
+        "options": {}
+      },
+      "id": "update-post-trip-status",
+      "name": "Update Post-Trip Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Travel Database"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule - Daily Check": {
+      "main": [
+        [
+          {
+            "node": "Get Upcoming Trips (7 Days)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Completed Trips (2 Days Ago)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Upcoming Trips (7 Days)": {
+      "main": [
+        [
+          {
+            "node": "Send Pre-Trip Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Completed Trips (2 Days Ago)": {
+      "main": [
+        [
+          {
+            "node": "Send Post-Trip Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Pre-Trip Email": {
+      "main": [
+        [
+          {
+            "node": "Update Pre-Trip Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Post-Trip Email": {
+      "main": [
+        [
+          {
+            "node": "Update Post-Trip Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "travel-customer-followup",
+  "meta": {
+    "instanceId": "travel-company-automation"
+  },
+  "tags": [
+    {
+      "name": "travel",
+      "id": "1"
+    },
+    {
+      "name": "customer-engagement",
+      "id": "2"
+    }
+  ]
+}
+

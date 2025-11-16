@@ -1,0 +1,289 @@
+{
+  "name": "Customer Feedback Collection System",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule - Daily at 10 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [250, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM reservations WHERE reservation_date = CURDATE() - INTERVAL 1 DAY AND status = 'completed' AND feedback_sent = 0",
+        "options": {}
+      },
+      "id": "get-completed-visits",
+      "name": "Get Yesterday's Completed Visits",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [450, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Restaurant Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.RESTAURANT_EMAIL}}",
+        "toEmail": "={{$json[\"guest_email\"]}}",
+        "subject": "How Was Your Experience at {{$env.RESTAURANT_NAME}}? 🌟",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: linear-gradient(135deg, #ffd89b 0%, #19547b 100%); color: white; padding: 40px 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .rating-buttons { text-align: center; margin: 30px 0; }\n    .rating-button { display: inline-block; width: 60px; height: 60px; margin: 0 8px; background: #f8f9fa; border: 2px solid #e0e0e0; border-radius: 50%; text-decoration: none; font-size: 32px; line-height: 56px; transition: all 0.3s; }\n    .rating-button:hover { transform: scale(1.1); border-color: #ffd89b; }\n    .review-links { background: #f8f9fa; padding: 25px; border-radius: 8px; margin: 25px 0; text-align: center; }\n    .review-link { display: inline-block; padding: 12px 25px; margin: 8px; background: #19547b; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; }\n    .footer { background: #f8f9fa; padding: 30px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>💙 Thank You for Dining With Us!</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear {{$json[\"guest_name\"].split(' ')[0]}},</p>\n      \n      <p>We hope you enjoyed your recent visit to <strong>{{$env.RESTAURANT_NAME}}</strong>!</p>\n      \n      <p>Your feedback is incredibly valuable to us and helps us continue to provide exceptional dining experiences. Would you take a moment to rate your visit?</p>\n      \n      <div class=\"rating-buttons\">\n        <a href=\"{{$env.RESTAURANT_WEBSITE}}/feedback?id={{$json[\"reservation_id\"]}}&rating=1\" class=\"rating-button\">😞</a>\n        <a href=\"{{$env.RESTAURANT_WEBSITE}}/feedback?id={{$json[\"reservation_id\"]}}&rating=2\" class=\"rating-button\">😐</a>\n        <a href=\"{{$env.RESTAURANT_WEBSITE}}/feedback?id={{$json[\"reservation_id\"]}}&rating=3\" class=\"rating-button\">🙂</a>\n        <a href=\"{{$env.RESTAURANT_WEBSITE}}/feedback?id={{$json[\"reservation_id\"]}}&rating=4\" class=\"rating-button\">😊</a>\n        <a href=\"{{$env.RESTAURANT_WEBSITE}}/feedback?id={{$json[\"reservation_id\"]}}&rating=5\" class=\"rating-button\">🤩</a>\n      </div>\n      \n      <p style=\"text-align: center; font-size: 14px; color: #666;\">Click an emoji to share your experience</p>\n      \n      <div class=\"review-links\">\n        <h3>Love us? Share your experience!</h3>\n        <p>Your review helps others discover great dining experiences.</p>\n        <a href=\"https://www.google.com/maps/search/?api=1&query={{$env.RESTAURANT_NAME}}\" class=\"review-link\">📍 Google</a>\n        <a href=\"https://www.yelp.com/writeareview/biz/{{$env.YELP_BUSINESS_ID}}\" class=\"review-link\">⭐ Yelp</a>\n        <a href=\"https://www.tripadvisor.com/UserReview\" class=\"review-link\">✈️ TripAdvisor</a>\n      </div>\n      \n      <p>As a thank you for your feedback, we'd like to offer you <strong>10% off</strong> your next visit!</p>\n      \n      <p style=\"text-align: center; background: #fff3cd; padding: 15px; border-radius: 5px; font-size: 18px; font-weight: bold;\">Use code: <span style=\"color: #19547b;\">FEEDBACK10</span></p>\n      \n      <p>We look forward to welcoming you back soon!</p>\n      \n      <p>Warm regards,<br>\n      <strong>The {{$env.RESTAURANT_NAME}} Team</strong></p>\n    </div>\n    <div class=\"footer\">\n      <p><strong>{{$env.RESTAURANT_NAME}}</strong><br>\n      {{$env.RESTAURANT_ADDRESS}}<br>\n      {{$env.RESTAURANT_PHONE}} | {{$env.RESTAURANT_EMAIL}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-feedback-request",
+      "name": "Send Feedback Request Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [650, 400],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE reservations SET feedback_sent = 1, feedback_sent_date = NOW() WHERE reservation_id = '{{$json[\"reservation_id\"]}}'",
+        "options": {}
+      },
+      "id": "update-feedback-status",
+      "name": "Update Feedback Status",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [850, 400],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Restaurant Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "feedback-received",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-feedback",
+      "name": "Webhook - Feedback Received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 700],
+      "webhookId": "feedback-received-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simple sentiment analysis based on rating and comments\nconst feedback = $input.item.json;\nconst rating = parseInt(feedback.rating);\nconst comments = (feedback.comments || '').toLowerCase();\n\nlet sentiment = 'neutral';\nlet requiresAction = false;\n\nif (rating >= 4) {\n  sentiment = 'positive';\n} else if (rating <= 2) {\n  sentiment = 'negative';\n  requiresAction = true;\n}\n\n// Check for negative keywords in comments\nconst negativeKeywords = ['bad', 'terrible', 'awful', 'poor', 'disappointed', 'cold', 'slow', 'rude', 'dirty'];\nconst hasNegativeKeywords = negativeKeywords.some(keyword => comments.includes(keyword));\n\nif (hasNegativeKeywords) {\n  sentiment = 'negative';\n  requiresAction = true;\n}\n\nreturn {\n  ...feedback,\n  sentiment: sentiment,\n  requiresAction: requiresAction,\n  processedAt: new Date().toISOString()\n};"
+      },
+      "id": "analyze-feedback",
+      "name": "Analyze Feedback Sentiment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 700]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "feedback",
+        "columns": "reservation_id, guest_email, rating, comments, sentiment, requires_action, received_at",
+        "values": "'{{$json[\"reservationId\"]}}', '{{$json[\"guestEmail\"]}}', {{$json[\"rating\"]}}, '{{$json[\"comments\"]}}', '{{$json[\"sentiment\"]}}', {{$json[\"requiresAction\"]}}, NOW()",
+        "options": {}
+      },
+      "id": "save-feedback",
+      "name": "Save Feedback to Database",
+      "type": "n8n-nodes-base.mysql",
+      "typeVersion": 2,
+      "position": [650, 700],
+      "credentials": {
+        "mysql": {
+          "id": "1",
+          "name": "Restaurant Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json[\"requiresAction\"]}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "check-negative-feedback",
+      "name": "Check if Negative Feedback",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 700]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "channel": "={{$env.SLACK_MANAGEMENT_CHANNEL}}",
+        "text": "⚠️ *Negative Feedback Alert*\n\n*Rating:* {{$json[\"rating\"]}}/5 ⭐\n*Guest:* {{$json[\"guestEmail\"]}}\n*Reservation:* {{$json[\"reservationId\"]}}\n\n*Comments:*\n{{$json[\"comments\"]}}\n\n*Action Required:* Manager should reach out within 24 hours\n\n<{{$env.RESTAURANT_WEBSITE}}/admin/feedback/{{$json[\"reservationId\"]}}|View Full Feedback>",
+        "otherOptions": {}
+      },
+      "id": "alert-management",
+      "name": "Alert Management Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1050, 800],
+      "credentials": {
+        "slackApi": {
+          "id": "1",
+          "name": "Slack Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.RESTAURANT_EMAIL}}",
+        "toEmail": "={{$json[\"guestEmail\"]}}",
+        "subject": "We're Sorry - Let Us Make It Right",
+        "emailType": "html",
+        "message": "<!DOCTYPE html>\n<html>\n<head>\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; }\n    .container { max-width: 600px; margin: 0 auto; background: #ffffff; }\n    .header { background: #d32f2f; color: white; padding: 30px; text-align: center; }\n    .content { padding: 40px 30px; }\n    .footer { background: #f8f9fa; padding: 20px; text-align: center; font-size: 12px; color: #666; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>We're Sorry</h1>\n    </div>\n    <div class=\"content\">\n      <p>Dear Valued Guest,</p>\n      \n      <p>Thank you for taking the time to share your feedback about your recent visit to {{$env.RESTAURANT_NAME}}. We're truly sorry that we didn't meet your expectations.</p>\n      \n      <p>Your experience is important to us, and we take your feedback very seriously. Our management team will be reviewing your comments and will reach out to you personally within 24 hours to discuss how we can make this right.</p>\n      \n      <p>We hope you'll give us another opportunity to provide you with the exceptional dining experience you deserve.</p>\n      \n      <p>Sincerely,<br>\n      <strong>{{$env.RESTAURANT_MANAGER_NAME}}</strong><br>\n      General Manager<br>\n      {{$env.RESTAURANT_NAME}}</p>\n    </div>\n    <div class=\"footer\">\n      <p>{{$env.RESTAURANT_NAME}} | {{$env.RESTAURANT_PHONE}}</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "send-apology-email",
+      "name": "Send Apology Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1050, 600],
+      "credentials": {
+        "smtp": {
+          "id": "1",
+          "name": "SMTP Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule - Daily at 10 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Yesterday's Completed Visits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Yesterday's Completed Visits": {
+      "main": [
+        [
+          {
+            "node": "Send Feedback Request Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Feedback Request Email": {
+      "main": [
+        [
+          {
+            "node": "Update Feedback Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - Feedback Received": {
+      "main": [
+        [
+          {
+            "node": "Analyze Feedback Sentiment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Feedback Sentiment": {
+      "main": [
+        [
+          {
+            "node": "Save Feedback to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Feedback to Database": {
+      "main": [
+        [
+          {
+            "node": "Check if Negative Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Negative Feedback": {
+      "main": [
+        [
+          {
+            "node": "Send Apology Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Management Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "id": "feedback-collection",
+  "meta": {
+    "instanceId": "restaurant-automation"
+  },
+  "tags": [
+    {
+      "name": "restaurant",
+      "id": "1"
+    },
+    {
+      "name": "feedback",
+      "id": "2"
+    },
+    {
+      "name": "customer-service",
+      "id": "3"
+    }
+  ]
+}
+
